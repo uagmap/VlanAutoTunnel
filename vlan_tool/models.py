@@ -79,6 +79,7 @@ class ProvisioningRequest:
     destination_port: str | None
     target_mac: str | None = None
     requested_vlan: int | None = None
+    vlan_count: int = 1
 
 
 @dataclass(slots=True)

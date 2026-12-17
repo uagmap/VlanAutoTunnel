@@ -112,6 +112,14 @@ def build_parser() -> argparse.ArgumentParser:
             type=int,
             help="Optional fixed VLAN ID (if omitted, tool auto-selects free VLAN).",
         )
+        sub.add_argument(
+            "-n",
+            "--count",
+            dest="count",
+            type=int,
+            default=1,
+            help="Number of free VLANs to provision (default 1).",
+        )
 
     return parser
 
@@ -142,7 +150,12 @@ def main() -> int:
                 debug=debug,
             )
         # plan / deploy
+        if args.count < 1:
+            parser.error("-n must be >= 1")
+        if args.vlan is not None and args.count > 1:
+            parser.error("--vlan cannot be combined with -n > 1")
         request = ProvisioningRequest(
+            vlan_count=args.count,
             l3_switch=args.l3_switch,
             destination_switch=args.destination_switch,
             destination_port=args.destination_port,

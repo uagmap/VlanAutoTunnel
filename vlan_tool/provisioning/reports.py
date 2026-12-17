@@ -42,8 +42,7 @@ def render_live_path_plan(
     l3_source: str,
     auto_l3_switch: SwitchRecord | None,
     auto_l3_reason: str | None,
-    chosen_vlan: int,
-    chosen_vlan_reason: str,
+    chosen_vlans: list[tuple[int, str]],
     target_mac: str,
     target_mac_source: str,
     l3_trace_mac: str,
@@ -58,7 +57,8 @@ def render_live_path_plan(
         f"Destination MAC source: {target_mac_source}",
         f"Destination MAC: {target_mac}",
         f"L3 trace MAC: {l3_trace_mac}",
-        f"Selected VLAN: {chosen_vlan} ({chosen_vlan_reason})",
+        f"Selected VLAN{'s' if len(chosen_vlans) > 1 else ''}: "
+        + ", ".join(f"{vlan} ({reason})" for vlan, reason in chosen_vlans),
         f"Execution mode: {'deploy' if apply_requested else 'dry-run'}",
     ]
     if auto_l3_switch and auto_l3_reason:

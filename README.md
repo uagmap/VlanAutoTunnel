@@ -126,8 +126,9 @@ vlan [-h] [--nodebug] {resolve,probe,mac,find-vlan,check,plan,deploy} ...
 vlan probe SWITCH [--l3 L3_SWITCH_NAME_OR_IP]
 vlan find-vlan L3_SWITCH_NAME_OR_IP
 vlan check SWITCH PORT [--client-ip IP] [--l3 L3_SWITCH] [--vlan-alt 21]
-vlan plan DEST_SWITCH [DEST_PORT] [--l3 L3_SWITCH] [--vlan VLAN_ID]
-vlan deploy DEST_SWITCH [DEST_PORT] [--l3 L3_SWITCH] [--vlan VLAN_ID]
+vlan plan DEST_SWITCH [DEST_PORT] [--l3 L3_SWITCH] [--vlan VLAN_ID] [-n COUNT]
+vlan deploy DEST_SWITCH [DEST_PORT] [--l3 L3_SWITCH] [--vlan VLAN_ID] [-n COUNT]
+# -n COUNT: provision COUNT free VLANs along the same path (default 1; not combinable with --vlan)
 ```
 
 Commands:

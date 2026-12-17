@@ -60,13 +60,20 @@ class CiscoIOSDriver(VendorDriver):
     def normalize_interface(self, interface: str) -> str:
         return normalize_cisco_interface(interface)
 
-    def find_free_vlan(self, session: SwitchSession, vlan_ranges: list[VlanRange]) -> FreeVlanResult | None:
+    def find_free_vlan(
+        self,
+        session: SwitchSession,
+        vlan_ranges: list[VlanRange],
+        exclude: frozenset[int] = frozenset(),
+    ) -> FreeVlanResult | None:
         interface_rows = _get_cisco_int_desc_output(session)
         svi_rows = _parse_cisco_svi_rows(interface_rows)
 
         # Prefer reusing explicitly marked free VLANs before creating brand-new VLANs.
         for vlan_range in vlan_ranges:
             for vlan_id in range(vlan_range.start, vlan_range.end + 1):
+                if vlan_id in exclude:
+                    continue
                 svi = svi_rows.get(vlan_id)
                 if svi and svi["shutdown"] and "free" in svi["description"].casefold():
                     description = svi["description"]
@@ -81,11 +88,11 @@ class CiscoIOSDriver(VendorDriver):
         # Only query VLAN DB if we did not find an existing "free+shutdown" SVI candidate.
         existing_vlans = _collect_cisco_existing_vlans(session)
         if not existing_vlans and not svi_rows:
-            return self._find_free_vlan_slow(session, vlan_ranges)
+            return self._find_free_vlan_slow(session, vlan_ranges, exclude)
 
         for vlan_range in vlan_ranges:
             for vlan_id in range(vlan_range.start, vlan_range.end + 1):
-                if vlan_id not in existing_vlans:
+                if vlan_id not in existing_vlans and vlan_id not in exclude:
                     return FreeVlanResult(
                         vlan_id=vlan_id,
                         reason="non-existent",
@@ -93,10 +100,17 @@ class CiscoIOSDriver(VendorDriver):
                     )
         return None
 
-    def _find_free_vlan_slow(self, session: SwitchSession, vlan_ranges: list[VlanRange]) -> FreeVlanResult | None:
+    def _find_free_vlan_slow(
+        self,
+        session: SwitchSession,
+        vlan_ranges: list[VlanRange],
+        exclude: frozenset[int] = frozenset(),
+    ) -> FreeVlanResult | None:
         first_missing: int | None = None
         for vlan_range in vlan_ranges:
             for vlan_id in range(vlan_range.start, vlan_range.end + 1):
+                if vlan_id in exclude:
+                    continue
                 vlan_output = session.run_show(f"show vlan id {vlan_id}")
                 if not _cisco_vlan_exists(vlan_output, vlan_id):
                     if first_missing is None:

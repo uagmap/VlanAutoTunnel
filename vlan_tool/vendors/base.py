@@ -51,7 +51,12 @@ class VendorDriver(ABC):
     def normalize_interface(self, interface: str) -> str:
         return interface.strip().casefold()
 
-    def find_free_vlan(self, session: SwitchSession, vlan_ranges: list[VlanRange]) -> FreeVlanResult | None:
+    def find_free_vlan(
+        self,
+        session: SwitchSession,
+        vlan_ranges: list[VlanRange],
+        exclude: frozenset[int] = frozenset(),
+    ) -> FreeVlanResult | None:
         raise NotImplementedError(
             f"Free VLAN search is not implemented for vendor '{self.vendor_key}' yet."
         )

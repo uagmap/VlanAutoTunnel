@@ -38,7 +38,7 @@ class _Hop:
 
 class LiveTracePanel:
     def __init__(self) -> None:
-        self.vlan: int | None = None
+        self.vlan: int | str | None = None
         self.hops: list[_Hop] = []
         self._lines: deque[str] = deque(maxlen=4000)
         self.enabled = False
@@ -94,7 +94,7 @@ class LiveTracePanel:
         elif echo:
             print(text)
 
-    def set_vlan(self, vlan_id: int) -> None:
+    def set_vlan(self, vlan_id: int | str) -> None:
         self.vlan = vlan_id
         self._refresh()
 

@@ -21,7 +21,7 @@ from vlan_tool.provisioning.discovery import (
     is_sensitive_olt_terminal_interface as _is_sensitive_olt_terminal_interface,
     pick_downlink_entry as _pick_downlink_entry,
     pick_uplink_entry as _pick_uplink_entry,
-    select_vlan_for_plan as _select_vlan_for_plan,
+    select_vlans_for_plan as _select_vlans_for_plan,
 )
 from vlan_tool.provisioning.executor import (
     execute_actions_in_current_session as _execute_actions_in_current_session,
@@ -48,6 +48,23 @@ from vlan_tool.provisioning.vlan_state import (
 from vlan_tool.resolver import SwitchResolver
 from vlan_tool.session import open_switch_session
 from vlan_tool.vendors import get_driver
+
+
+def _all_known(values: list[bool | None]) -> bool | None:
+    known = [v for v in values if v is not None]
+    return all(known) if known else None
+
+
+def _merge_hop_reports(reports: list[_HopReport]) -> _HopReport:
+    base = reports[0]
+    for other in reports[1:]:
+        base.actions.extend(other.actions)
+        base.applied_actions.extend(other.applied_actions)
+        base.notes.extend(n for n in other.notes if n not in base.notes)
+    base.vlan_exists = _all_known([r.vlan_exists for r in reports])
+    base.uplink_tagged = _all_known([r.uplink_tagged for r in reports])
+    base.downlink_tagged = _all_known([r.downlink_tagged for r in reports])
+    return base
 
 
 def execute_live_path_plan(
@@ -87,8 +104,8 @@ def execute_live_path_plan(
     l3_driver = get_driver(l3_switch.vendor)
     hop_reports: list[_HopReport] = []
     trace_stopped_at_sensitive = False
-    chosen_vlan: int | None = None
-    chosen_vlan_reason = ""
+    chosen_vlans: list[tuple[int, str]] = []
+    vlan_ids: list[int] = []
     l3_trace_mac: str | None = None
     target_mac: str | None = request.target_mac
     if request.target_mac:
@@ -106,14 +123,17 @@ def execute_live_path_plan(
     ) as session:
         _debug_note(debug, f"Collecting L3 state on {l3_switch.name} ({l3_switch.host})")
         l3_driver.prepare_session(session)
-        chosen_vlan, chosen_vlan_reason = _select_vlan_for_plan(
+        chosen_vlans = _select_vlans_for_plan(
             session=session,
             driver=l3_driver,
             vlan_ranges=config.vlan_ranges,
             requested_vlan=request.requested_vlan,
+            count=request.vlan_count,
         )
-        ui_print(f"Selected VLAN: {chosen_vlan} ({chosen_vlan_reason})")
-        panel.set_vlan(chosen_vlan)
+        vlan_ids = [vlan for vlan, _ in chosen_vlans]
+        for vlan, reason in chosen_vlans:
+            ui_print(f"Selected VLAN: {vlan} ({reason})")
+        panel.set_vlan(", ".join(str(v) for v in vlan_ids))
         panel.add_hop(l3_switch.name, l3_switch.host, role="L3")
         l3_trace_mac = _discover_l3_trace_mac(
             session=session,
@@ -189,65 +209,67 @@ def execute_live_path_plan(
                 f"Unable to resolve next-hop switch from L3 interface description '{l3_description or '-'}'."
             )
 
-        l3_snapshot = ""
-        l3_exists = False
-        if not apply_changes:
-            l3_snapshot = _collect_vlan_snapshot(session=session, driver=l3_driver, vlan_id=chosen_vlan)
-            l3_exists = _snapshot_vlan_exists(driver=l3_driver, vlan_id=chosen_vlan, snapshot=l3_snapshot)
-
         l3_hop = _HopReport(
             switch=l3_switch,
             role="l3",
             downlink_interface=l3_downlink.interface,
             neighbor_description=l3_description,
             neighbor_switch=l3_neighbor,
-            vlan_exists=l3_exists,
+            vlan_exists=True,
+            downlink_tagged=True,
             session_log=str(session.session_log),
         )
 
-        # Dry-run: only report a create when the VLAN is known to be missing
-        # (explicit --vlan not found, or auto-pick landed on a non-existent VLAN).
-        l3_missing = (
-            not l3_exists if request.requested_vlan is not None else chosen_vlan_reason == "non-existent"
-        )
-        create_l3_action: str | None = None
-        if apply_changes or l3_missing:
-            create_l3_action = _build_vlan_create_action(l3_driver.vendor_key, chosen_vlan)
-        if create_l3_action:
-            l3_hop.actions.append(create_l3_action)
-            if apply_changes:
-                _debug_note(debug, f"Creating VLAN {chosen_vlan} on L3 before trunk-tag checks.")
-                executed_commands += _execute_actions_in_current_session(
-                    session=session,
-                    switch=l3_switch,
-                    actions=[create_l3_action],
-                )
-                l3_hop.applied_actions.append(create_l3_action)
+        for chosen_vlan, chosen_vlan_reason in chosen_vlans:
+            l3_snapshot = ""
+            l3_exists = False
+            if not apply_changes:
+                l3_snapshot = _collect_vlan_snapshot(session=session, driver=l3_driver, vlan_id=chosen_vlan)
+                l3_exists = _snapshot_vlan_exists(driver=l3_driver, vlan_id=chosen_vlan, snapshot=l3_snapshot)
 
-        if apply_changes:
-            l3_snapshot = _collect_vlan_snapshot(
-                session=session,
-                driver=l3_driver,
-                vlan_id=chosen_vlan,
+            # Dry-run: only report a create when the VLAN is known to be missing
+            # (explicit --vlan not found, or auto-pick landed on a non-existent VLAN).
+            l3_missing = (
+                not l3_exists if request.requested_vlan is not None else chosen_vlan_reason == "non-existent"
             )
-            l3_exists = _snapshot_vlan_exists(driver=l3_driver, vlan_id=chosen_vlan, snapshot=l3_snapshot)
-        l3_hop.vlan_exists = l3_exists
+            create_l3_action: str | None = None
+            if apply_changes or l3_missing:
+                create_l3_action = _build_vlan_create_action(l3_driver.vendor_key, chosen_vlan)
+            if create_l3_action:
+                l3_hop.actions.append(create_l3_action)
+                if apply_changes:
+                    _debug_note(debug, f"Creating VLAN {chosen_vlan} on L3 before trunk-tag checks.")
+                    executed_commands += _execute_actions_in_current_session(
+                        session=session,
+                        switch=l3_switch,
+                        actions=[create_l3_action],
+                    )
+                    l3_hop.applied_actions.append(create_l3_action)
 
-        l3_tagged_down = _snapshot_interface_tagged(
-            driver=l3_driver,
-            vlan_id=chosen_vlan,
-            interface=l3_downlink.interface,
-            snapshot=l3_snapshot,
-        )
-        l3_hop.downlink_tagged = l3_tagged_down
-        if not l3_tagged_down:
-            l3_hop.actions.append(
-                _build_vlan_tag_action(
-                    vendor_key=l3_driver.vendor_key,
-                    interface=l3_downlink.interface,
+            if apply_changes:
+                l3_snapshot = _collect_vlan_snapshot(
+                    session=session,
+                    driver=l3_driver,
                     vlan_id=chosen_vlan,
                 )
+                l3_exists = _snapshot_vlan_exists(driver=l3_driver, vlan_id=chosen_vlan, snapshot=l3_snapshot)
+            l3_hop.vlan_exists = l3_hop.vlan_exists and l3_exists
+
+            l3_tagged_down = _snapshot_interface_tagged(
+                driver=l3_driver,
+                vlan_id=chosen_vlan,
+                interface=l3_downlink.interface,
+                snapshot=l3_snapshot,
             )
+            l3_hop.downlink_tagged = l3_hop.downlink_tagged and bool(l3_tagged_down)
+            if not l3_tagged_down:
+                l3_hop.actions.append(
+                    _build_vlan_tag_action(
+                        vendor_key=l3_driver.vendor_key,
+                        interface=l3_downlink.interface,
+                        vlan_id=chosen_vlan,
+                    )
+                )
 
         pending_l3_actions = [item for item in l3_hop.actions if item not in l3_hop.applied_actions]
         if apply_changes and pending_l3_actions:
@@ -296,34 +318,39 @@ def execute_live_path_plan(
             role = "destination" if is_destination else "intermediate"
 
             if current_driver.vendor_key == "ltp":
-                if is_destination:
-                    hop_report, ltp_command_count = _process_ltp_destination_hop(
-                        session=session,
-                        switch=current_switch,
-                        driver=current_driver,
-                        chosen_vlan=chosen_vlan,
-                        l3_trace_mac=l3_trace_mac,
-                        apply_changes=apply_changes,
-                        debug=debug,
-                    )
+                # ponytail: re-runs show running-config + MAC lookups per VLAN; upgrade path is
+                # making the ltp helpers accept vlan_ids.
+                ltp_reports: list[_HopReport] = []
+                for chosen_vlan in vlan_ids:
+                    if is_destination:
+                        one_report, ltp_command_count = _process_ltp_destination_hop(
+                            session=session,
+                            switch=current_switch,
+                            driver=current_driver,
+                            chosen_vlan=chosen_vlan,
+                            l3_trace_mac=l3_trace_mac,
+                            apply_changes=apply_changes,
+                            debug=debug,
+                        )
+                    else:
+                        one_report, ltp_command_count = _process_ltp_intermediate_hop(
+                            session=session,
+                            resolver=resolver,
+                            switch=current_switch,
+                            driver=current_driver,
+                            chosen_vlan=chosen_vlan,
+                            target_mac=target_mac,
+                            l3_trace_mac=l3_trace_mac,
+                            apply_changes=apply_changes,
+                            debug=debug,
+                            visited_hosts=visited_hosts,
+                        )
                     executed_commands += ltp_command_count
-                    hop_reports.append(hop_report)
-                    break
-
-                hop_report, ltp_command_count = _process_ltp_intermediate_hop(
-                    session=session,
-                    resolver=resolver,
-                    switch=current_switch,
-                    driver=current_driver,
-                    chosen_vlan=chosen_vlan,
-                    target_mac=target_mac,
-                    l3_trace_mac=l3_trace_mac,
-                    apply_changes=apply_changes,
-                    debug=debug,
-                    visited_hosts=visited_hosts,
-                )
-                executed_commands += ltp_command_count
+                    ltp_reports.append(one_report)
+                hop_report = _merge_hop_reports(ltp_reports)
                 hop_reports.append(hop_report)
+                if is_destination:
+                    break
                 if not hop_report.neighbor_switch:
                     raise RuntimeError(
                         f"Stopping on LTP {current_switch.name} ({current_switch.host}): "
@@ -331,12 +358,6 @@ def execute_live_path_plan(
                     )
                 current_switch = hop_report.neighbor_switch
                 continue
-
-            snapshot = ""
-            vlan_exists = False
-            if not apply_changes:
-                snapshot = _collect_vlan_snapshot(session=session, driver=current_driver, vlan_id=chosen_vlan)
-                vlan_exists = _snapshot_vlan_exists(driver=current_driver, vlan_id=chosen_vlan, snapshot=snapshot)
 
             downlink_interface = None
             downlink_description = None
@@ -394,58 +415,12 @@ def execute_live_path_plan(
                             f"Switch {neighbor_switch.name} ({neighbor_switch.host}) was already visited."
                         )
 
-            if apply_changes or not vlan_exists:
-                create_action = _build_vlan_create_action(
-                    current_driver.vendor_key,
-                    chosen_vlan,
-                )
-                if create_action:
-                    actions.append(create_action)
-                if apply_changes and create_action:
-                    _debug_note(
-                        debug,
-                        f"Creating VLAN {chosen_vlan} on {current_switch.name} before trunk-tag checks.",
-                    )
-                    executed_commands += _execute_actions_in_current_session(
-                        session=session,
-                        switch=current_switch,
-                        actions=[create_action],
-                    )
-                    applied_actions.append(create_action)
-
-            if apply_changes:
-                snapshot = _collect_vlan_snapshot(
-                    session=session,
-                    driver=current_driver,
-                    vlan_id=chosen_vlan,
-                )
-                vlan_exists = _snapshot_vlan_exists(driver=current_driver, vlan_id=chosen_vlan, snapshot=snapshot)
-
             uplink_entries = current_driver.lookup_mac(session, l3_trace_mac)
             uplink_entry = _pick_uplink_entry(uplink_entries)
             uplink_interface = uplink_entry.interface if uplink_entry else None
-            uplink_tagged = (
-                _snapshot_interface_tagged(
-                    driver=current_driver,
-                    vlan_id=chosen_vlan,
-                    interface=uplink_interface,
-                    snapshot=snapshot,
-                )
-                if uplink_interface
-                else None
-            )
-
             if not uplink_interface:
                 notes.append(
                     f"Unable to find uplink interface by L3 MAC {l3_trace_mac}."
-                )
-            elif uplink_tagged is False:
-                actions.append(
-                    _build_vlan_tag_action(
-                        vendor_key=current_driver.vendor_key,
-                        interface=uplink_interface,
-                        vlan_id=chosen_vlan,
-                    )
                 )
 
             if is_destination and request.destination_port:
@@ -465,42 +440,101 @@ def execute_live_path_plan(
                         "Destination MAC was not visible on destination switch during this trace; "
                         "still tagging requested port."
                     )
-                downlink_tagged = _snapshot_interface_tagged(
-                    driver=current_driver,
-                    vlan_id=chosen_vlan,
-                    interface=downlink_interface,
-                    snapshot=snapshot,
-                )
-                if downlink_tagged is False:
-                    actions.append(
-                        _build_vlan_tag_action(
-                            vendor_key=current_driver.vendor_key,
-                            interface=downlink_interface,
-                            vlan_id=chosen_vlan,
-                        )
+            check_downlink = bool(
+                (is_destination and request.destination_port) or (not is_destination and not sensitive_stop)
+            )
+
+            vlan_exists_all: list[bool | None] = []
+            uplink_tagged_all: list[bool | None] = []
+            downlink_tagged_all: list[bool | None] = []
+            for chosen_vlan in vlan_ids:
+                snapshot = ""
+                vlan_exists = False
+                if not apply_changes:
+                    snapshot = _collect_vlan_snapshot(session=session, driver=current_driver, vlan_id=chosen_vlan)
+                    vlan_exists = _snapshot_vlan_exists(
+                        driver=current_driver, vlan_id=chosen_vlan, snapshot=snapshot
                     )
-            elif not is_destination and not sensitive_stop:
-                downlink_tagged = _snapshot_interface_tagged(
-                    driver=current_driver,
-                    vlan_id=chosen_vlan,
-                    interface=downlink_interface,
-                    snapshot=snapshot,
+
+                if apply_changes or not vlan_exists:
+                    create_action = _build_vlan_create_action(
+                        current_driver.vendor_key,
+                        chosen_vlan,
+                    )
+                    if create_action:
+                        actions.append(create_action)
+                    if apply_changes and create_action:
+                        _debug_note(
+                            debug,
+                            f"Creating VLAN {chosen_vlan} on {current_switch.name} before trunk-tag checks.",
+                        )
+                        executed_commands += _execute_actions_in_current_session(
+                            session=session,
+                            switch=current_switch,
+                            actions=[create_action],
+                        )
+                        applied_actions.append(create_action)
+
+                if apply_changes:
+                    snapshot = _collect_vlan_snapshot(
+                        session=session,
+                        driver=current_driver,
+                        vlan_id=chosen_vlan,
+                    )
+                    vlan_exists = _snapshot_vlan_exists(
+                        driver=current_driver, vlan_id=chosen_vlan, snapshot=snapshot
+                    )
+
+                uplink_tagged = (
+                    _snapshot_interface_tagged(
+                        driver=current_driver,
+                        vlan_id=chosen_vlan,
+                        interface=uplink_interface,
+                        snapshot=snapshot,
+                    )
+                    if uplink_interface
+                    else None
                 )
-                if downlink_tagged is False:
+                if uplink_tagged is False:
                     actions.append(
                         _build_vlan_tag_action(
                             vendor_key=current_driver.vendor_key,
-                            interface=downlink_interface,
+                            interface=uplink_interface,
                             vlan_id=chosen_vlan,
                         )
                     )
 
-            if is_destination and current_driver.vendor_key == "gr_ep_olt2":
-                # ONU side is opaque on these OLTs; blanket-tag EPON 1-8.
-                actions.append(_build_gr_ep_olt2_epon_blanket_action(chosen_vlan))
-                notes.append(
-                    f"GR-EP-OLT2 destination: blanket-tagging EPON ports 1-8 for VLAN {chosen_vlan}."
-                )
+                downlink_tagged = None
+                if check_downlink:
+                    downlink_tagged = _snapshot_interface_tagged(
+                        driver=current_driver,
+                        vlan_id=chosen_vlan,
+                        interface=downlink_interface,
+                        snapshot=snapshot,
+                    )
+                    if downlink_tagged is False:
+                        actions.append(
+                            _build_vlan_tag_action(
+                                vendor_key=current_driver.vendor_key,
+                                interface=downlink_interface,
+                                vlan_id=chosen_vlan,
+                            )
+                        )
+
+                if is_destination and current_driver.vendor_key == "gr_ep_olt2":
+                    # ONU side is opaque on these OLTs; blanket-tag EPON 1-8.
+                    actions.append(_build_gr_ep_olt2_epon_blanket_action(chosen_vlan))
+                    notes.append(
+                        f"GR-EP-OLT2 destination: blanket-tagging EPON ports 1-8 for VLAN {chosen_vlan}."
+                    )
+
+                vlan_exists_all.append(vlan_exists)
+                uplink_tagged_all.append(uplink_tagged)
+                downlink_tagged_all.append(downlink_tagged)
+
+            vlan_exists = _all_known(vlan_exists_all)
+            uplink_tagged = _all_known(uplink_tagged_all)
+            downlink_tagged = _all_known(downlink_tagged_all)
 
             hop_report = _HopReport(
                 switch=current_switch,
@@ -552,8 +586,7 @@ def execute_live_path_plan(
         l3_source=l3_source,
         auto_l3_switch=auto_l3_switch if request.l3_switch is None else None,
         auto_l3_reason=auto_l3_reason if request.l3_switch is None else None,
-        chosen_vlan=chosen_vlan,
-        chosen_vlan_reason=chosen_vlan_reason,
+        chosen_vlans=chosen_vlans,
         target_mac=target_mac or "",
         target_mac_source=target_mac_source,
         l3_trace_mac=l3_trace_mac,

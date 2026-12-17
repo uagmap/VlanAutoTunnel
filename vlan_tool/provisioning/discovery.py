@@ -19,16 +19,41 @@ from vlan_tool.vendors.bdcom import extract_bdcom_base_mac_from_version
 from vlan_tool.vendors.snr_s5xxx import extract_snr_s5_vlan_mac_from_version
 
 
-def select_vlan_for_plan(*, session, driver, vlan_ranges: list[VlanRange], requested_vlan: int | None) -> tuple[int, str]:
+def select_vlans_for_plan(
+    *, session, driver, vlan_ranges: list[VlanRange], requested_vlan: int | None, count: int = 1
+) -> list[tuple[int, str]]:
     if requested_vlan is not None:
-        return requested_vlan, "requested-vlan"
+        return [(requested_vlan, "requested-vlan")]
+    # ponytail: slow Cisco path re-scans the VLAN DB per call (~N x range size); fine for small N.
+    found: list[tuple[int, str]] = []
+    for _ in range(count):
+        found.append(
+            _select_one_free_vlan(
+                session=session,
+                driver=driver,
+                vlan_ranges=vlan_ranges,
+                exclude=frozenset(v for v, _ in found),
+                found_so_far=len(found),
+                count=count,
+            )
+        )
+    return found
+
+
+def _select_one_free_vlan(
+    *, session, driver, vlan_ranges, exclude: frozenset[int], found_so_far: int, count: int
+) -> tuple[int, str]:
     if not driver.capabilities.free_vlan_search:
         raise RuntimeError(
             f"Vendor driver '{driver.vendor_key}' cannot auto-find free VLANs on this L3. "
             "Pass --vlan explicitly."
         )
-    result = driver.find_free_vlan(session, vlan_ranges)
+    result = driver.find_free_vlan(session, vlan_ranges, exclude)
     if result is None:
+        if count > 1:
+            raise RuntimeError(
+                f"Only {found_so_far} of {count} free VLANs found on L3 in configured ranges."
+            )
         raise RuntimeError(
             "No free VLAN found on L3 in configured ranges. "
             "Provide --vlan manually."

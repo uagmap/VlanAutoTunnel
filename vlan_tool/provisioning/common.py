@@ -22,7 +22,6 @@ def debug_note(enabled: bool, message: str) -> None:
     if enabled:
         ui_print(message)
 
-
 def compact_mac(mac_address: str) -> str:
     """Strip separators and lowercase: 'AA-bb.cc' -> 'aabbcc'. Does not validate length."""
     return re.sub(r"[^0-9A-Fa-f]", "", mac_address).casefold()
