@@ -21,7 +21,10 @@ _DIRECTION_PREFIX_RE = re.compile(
 # from the canonical form instead of hardcoding one domain.
 _DNS_SUFFIX_RE = re.compile(r"-[a-z0-9]+-(?:net|com|org|local|lan)$")
 _MODEL_PREFIX_PATTERNS = {
-    "snr": re.compile(r"^(?:snr-)?s\d+[a-z]*(?:-\d+[a-z]+)?(?:-ups)?", re.IGNORECASE),
+    "snr": re.compile(
+        r"^(?:(?:snr-)?s\d+[a-z]*(?:-\d+[a-z]+)?(?:-ups)?|qsw\d*[a-z0-9]*(?:-\d+[a-z]+)?)",
+        re.IGNORECASE,
+    ),
     "mes": re.compile(r"^mes\d+[a-z]*(?:-\d+p)?", re.IGNORECASE),
     "ltp": re.compile(r"^ltp-\d+x", re.IGNORECASE),
     "fd160": re.compile(r"^fd160\d*[a-z]*", re.IGNORECASE),
@@ -48,6 +51,9 @@ def infer_vendor_from_name(hostname: str) -> str:
         return "ltp"
     if "bdcom" in model:
         return "bdcom"
+    # QSW CLI matches basic SNR (Ethernet1/0/N), not S2970 / S5xxx dialects.
+    if model.startswith("qsw"):
+        return "snr"
     if re.match(r"^(?:snr-)?s5\d", model):
         return "snr_s5xxx"
     if re.match(r"^(?:snr-)?s2970", model):
@@ -113,7 +119,7 @@ def equipment_family(text: str) -> str | None:
     canonical = canonical_neighbor_name(text)
     if re.match(r"^ltp(?:-|$)", canonical):
         return "ltp"
-    if re.match(r"^(?:snr-)?s\d", canonical):
+    if re.match(r"^(?:snr-)?s\d", canonical) or canonical.startswith("qsw"):
         return "snr"
     if re.match(r"^(?:mes|eltex-mes)", canonical):
         return "mes"
