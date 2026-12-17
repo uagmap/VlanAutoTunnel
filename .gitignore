@@ -11,3 +11,5 @@ config.yaml
 # local artifacts / large files
 *.log
 *.egg-info/
+zabbix_name_ip_resolver.py
+
