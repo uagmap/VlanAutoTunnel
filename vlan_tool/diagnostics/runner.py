@@ -48,7 +48,7 @@ def run_client_check(
     on_line: Callable[[CheckLine], None] | None = None,
 ) -> ClientCheckReport:
     if vlan_alt is None:
-        vlan_alt = site.F_PORT_ALT_VLAN
+        vlan_alt = site.SHARED_ALT_VLAN
     start_step = on_step or (lambda _label: None)
     start_step("Port link: resolving access switch")
     resolver = SwitchResolver(config)

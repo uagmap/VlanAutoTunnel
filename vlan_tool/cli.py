@@ -87,7 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--vlan-alt",
         type=int,
         default=None,
-        help="Alternate shared VLAN for F* port descriptions (default: config site.f_port_alt_vlan).",
+        help="Alternate shared VLAN for shared-port descriptions (default: config site.shared_alt_vlan).",
     )
 
     for name, help_text in (
@@ -138,7 +138,7 @@ def main() -> int:
                 args.port,
                 client_ip=args.client_ip,
                 l3_switch=args.l3_switch,
-                vlan_alt=args.vlan_alt if args.vlan_alt is not None else site.F_PORT_ALT_VLAN,
+                vlan_alt=args.vlan_alt if args.vlan_alt is not None else site.SHARED_ALT_VLAN,
                 debug=debug,
             )
         # plan / deploy

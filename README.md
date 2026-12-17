@@ -93,8 +93,10 @@ site:
   access_prefix: "10.20."
   l3_prefix: "10.30.1."
   management_vlan: 10
-  f_port_vlan: 20
-  f_port_alt_vlan: 21
+  shared_vlan: 20
+  shared_alt_vlan: 21
+  shared_port_re: "^POOL\\d+"
+  static_port_re: "^DEDIC\\d+"
 
 l3_mapping:
   overrides:
