@@ -122,7 +122,7 @@ class ClientCheckTests(unittest.TestCase):
             switch_name="access-1",
             switch_host="10.20.25.56",
             port="1/0/15",
-            description="U96109",
+            description="DEDIC96109",
             line_callback=display.complete,
         )
 
@@ -136,7 +136,7 @@ class ClientCheckTests(unittest.TestCase):
 
         output = stream.getvalue()
         self.assertIn(
-            "Client check: access-1 (10.20.25.56) port 1/0/15 — U96109",
+            "Client check: access-1 (10.20.25.56) port 1/0/15 — DEDIC96109",
             output,
         )
         self.assertIn("[PASS] Port link: admin UP, link UP", output)
@@ -241,8 +241,8 @@ class ClientCheckTests(unittest.TestCase):
                 "         Admin Link",
                 "Port     State State       Description",
                 "-------- ----- ----------- -----------",
-                "fa1/0/5  Up    Down        u56951_IP_ClientA",
-                "fa1/0/6  Up    Up          ip_ClientB",
+                "fa1/0/5  Up    Down        DEDIC56951_client_a",
+                "fa1/0/6  Up    Up          client_b",
             ]
         )
 
@@ -251,7 +251,7 @@ class ClientCheckTests(unittest.TestCase):
         self.assertEqual(results["fa1/0/5"].admin_state, "Up")
         self.assertEqual(results["fa1/0/5"].link_state, "Down")
         self.assertIsNone(results["fa1/0/5"].mode)
-        self.assertEqual(results["fa1/0/5"].description, "u56951_IP_ClientA")
+        self.assertEqual(results["fa1/0/5"].description, "DEDIC56951_client_a")
         self.assertEqual(results["fa1/0/6"].link_state, "Up")
 
     def test_eltex_mes2324_mode_vlan_columns_parse_correctly(self) -> None:
@@ -260,7 +260,7 @@ class ClientCheckTests(unittest.TestCase):
                 "                                  Admin Link",
                 "Port     Port Mode (VLAN)         State State       Description",
                 "-------- ------------------------ ----- ----------- -----------",
-                "gi1/0/21 Access (20)             Up    Up          F47264_ClientC",
+                "gi1/0/21 Access (20)             Up    Up          POOL47264_client_c",
                 "gi1/0/24 Trunk                    Up    Up          SNR-S2982G-24TE.site12a_id1011",
                 "Po1      Access (1)               Up    Not Present",
             ]
@@ -272,12 +272,12 @@ class ClientCheckTests(unittest.TestCase):
         self.assertEqual(results["gi1/0/21"].link_state, "Up")
         self.assertEqual(results["gi1/0/21"].mode, "access")
         self.assertEqual(results["gi1/0/21"].access_vlan, 20)
-        self.assertEqual(results["gi1/0/21"].description, "F47264_ClientC")
+        self.assertEqual(results["gi1/0/21"].description, "POOL47264_client_c")
         self.assertEqual(results["gi1/0/24"].mode, "trunk")
         self.assertEqual(results["po1"].link_state, "Not Present")
         vlans, rule = expected_vlans_for_port(results["gi1/0/21"].description, access_vlan=20)
         self.assertEqual(vlans, {20, 21})
-        self.assertIn("F-port", rule)
+        self.assertIn("shared-port", rule)
 
     def test_eltex_cable_length_channel_table_is_ok(self) -> None:
         output = "\n".join(

@@ -28,7 +28,7 @@ _ONT_INFO = """
   Match state          : match
   Distance(m)          : 456
   SN                   : VNDRAF29B091 (VNDR-AF29B091)
-  Description          : U89937_IP_ClientB
+  Description          : DEDIC89937_client_b
   Last down cause      : reboot
   Online  time         : 0days 13h:41m:8s
 ---------------------------------------------------------------
@@ -39,9 +39,9 @@ _ONT_INFO = """
 """
 
 _ONT_ALL = """
-  0/0 1  40     VNDRAF29B08F     Active   Online  success   match     --          U89169_IP_ClientA
-  0/0 1  41     VNDRAF29B091     Active   Online  success   match     reboot      U89937_IP_ClientB
- --More ( Press 'Q' to quit )--   2026-08-31 12:59:46   PON 0/0/1 ONU: 42 ONU-SN  0/0 1  42     VNDRAF29B093     Active   Offline initial   match     dying-gasp  U99838_IP_ClientC
+  0/0 1  40     VNDRAF29B08F     Active   Online  success   match     --          DEDIC89169_client_a
+  0/0 1  41     VNDRAF29B091     Active   Online  success   match     reboot      DEDIC89937_client_b
+ --More ( Press 'Q' to quit )--   2026-08-31 12:59:46   PON 0/0/1 ONU: 42 ONU-SN  0/0 1  42     VNDRAF29B093     Active   Offline initial   match     dying-gasp  DEDIC99838_client_c
 ----------------------------------------------------------------------------------------
   Total: 78,  online: 71,  deactive: 0,  success: 71 , failed: 0
 """
@@ -90,7 +90,7 @@ class Fd160CheckTests(unittest.TestCase):
         self.assertIsNotNone(ont)
         assert ont is not None
         self.assertEqual(ont.run_state, "Online")
-        self.assertEqual(ont.description, "U89937_IP_ClientB")
+        self.assertEqual(ont.description, "DEDIC89937_client_b")
         self.assertEqual(ont.native_vlan, 142)
         self.assertEqual(ont.last_down_cause, "reboot")
         self.assertEqual(ont.online_seconds, (13 * 60 + 41) * 60)

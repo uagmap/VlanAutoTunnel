@@ -9,10 +9,10 @@ from vlan_tool.diagnostics.port import (
 from vlan_tool.diagnostics.vlan_policy import expected_vlans_for_port
 from vlan_tool.provisioning.discovery import extract_ip_for_mac
 
-vlans, _ = expected_vlans_for_port("F64082_ClientA")
+vlans, _ = expected_vlans_for_port("POOL64082_client_a")
 assert vlans == {20, 21}
 
-vlans, _ = expected_vlans_for_port("U12345_client", access_vlan=512)
+vlans, _ = expected_vlans_for_port("DEDIC12345_client", access_vlan=512)
 assert vlans == {512}
 
 sample_arp = """

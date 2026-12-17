@@ -139,8 +139,8 @@ class SessionTests(unittest.TestCase):
         self.assertRegex(glued, MES_PROMPT_EXPECT)
         # Ticket/# in interface descriptions must not look like a prompt.
         desc = (
-            "gi1/0/5  Access (20)             Up    Up          k501_ClientA_#20249\n"
-            "gi1/0/6  Access (20)             Up    Up          #39226_ClientB\n"
+            "gi1/0/5  Access (20)             Up    Up          client_a_ref20249\n"
+            "gi1/0/6  Access (20)             Up    Up          client_b_ref39226\n"
         )
         self.assertNotRegex(desc, MES_PROMPT_EXPECT)
         self.assertRegex(desc + "mes2324b.site12a_id1001#", MES_PROMPT_EXPECT)

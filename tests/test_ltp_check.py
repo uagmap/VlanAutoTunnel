@@ -18,7 +18,7 @@ GPON-port 0 ONT configured list
 -----------------------------------
 
    ##              Serial    ONT ID   GPON-port           Status   RSSI[dBm]        Version           EquipmentID   Description
-    1        VNDRA8002FFE        63           0               OK      -27.70     3.30.0.186                NTU-1L   U92059_IP_ClientA
+    1        VNDRA8002FFE        63           0               OK      -27.70     3.30.0.186                NTU-1L   DEDIC92059_client_a
 """
 
 _OFFLINE_CONFIGURED = """
@@ -27,7 +27,7 @@ GPON-port 0 ONT configured list
 -----------------------------------
 
    ##              Serial    ONT ID   GPON-port           Status   RSSI[dBm]        Version           EquipmentID   Description
-    1        VNDRA80013EA        62           0          OFFLINE         n/a            n/a                   n/a   U90487_IP_ClientB
+    1        VNDRA80013EA        62           0          OFFLINE         n/a            n/a                   n/a   DEDIC90487_client_b
 """
 
 _MAC_TABLE = """
@@ -54,7 +54,7 @@ Total records: 0 of 0
 _RUN_CFG = """
 configure terminal
 interface ont 0/62
-  description "U90487_IP_ClientB"
+  description "DEDIC90487_client_b"
   serial "VNDRA80013EA"
   service 0 profile cross-connect "inet172"
   service 0 profile dba "dba-00"
@@ -101,7 +101,7 @@ class LtpCheckTests(unittest.TestCase):
         self.assertEqual(ont.ont_ref, "0/63")
         self.assertEqual(ont.status, "OK")
         self.assertEqual(ont.rssi_dbm, -27.70)
-        self.assertEqual(ont.description, "U92059_IP_ClientA")
+        self.assertEqual(ont.description, "DEDIC92059_client_a")
 
     def test_parse_offline_ont_row(self) -> None:
         ont = parse_ont_configured(_OFFLINE_CONFIGURED)

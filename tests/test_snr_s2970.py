@@ -10,6 +10,8 @@ from vlan_tool.vendors.snr_s2970 import (
 assert infer_vendor_from_name("SNR-S2970G-24S.site_id1012") == "snr_s2970"
 assert infer_vendor_from_name("SNR-S5210G-24FX.foo") == "snr_s5xxx"
 assert infer_vendor_from_name("SNR-S2985G-8T.foo") == "snr"
+assert infer_vendor_from_name("QSW-3750-28T-AC.site_id2001") == "snr"
+assert infer_vendor_from_name("qsw2850.site") == "snr"
 
 assert format_mac("aabbccddeeff", sep=".", group=4) == "aabb.ccdd.eeff"
 assert normalize_snr_s2970_interface("G0/24") == "g0/24"

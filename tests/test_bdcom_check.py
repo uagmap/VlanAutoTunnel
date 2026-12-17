@@ -18,7 +18,7 @@ Admin state                    Unlock (1)
 Operational state              Enabled (1)
 Distance                       1287.3 m
 ONU Config                     Success (2, 0)
-ONU Description                rt70527_ClientA
+ONU Description                client70527_a
 Online Duration                0h 19m 5s
 --------------------------------------------------------------
 The current time: 2026-9-3 13:33:35
@@ -61,7 +61,7 @@ class BdcomCheckTests(unittest.TestCase):
         assert ont is not None
         self.assertEqual(ont.operational_state, "Enabled")
         self.assertEqual(ont.serial, "VNDR:A64E310A")
-        self.assertEqual(ont.description, "rt70527_ClientA")
+        self.assertEqual(ont.description, "client70527_a")
         self.assertEqual(ont.distance_m, 1287.3)
         self.assertEqual(ont.online_seconds, 19 * 60 + 5)
         self.assertEqual(len(ont.history), 3)
